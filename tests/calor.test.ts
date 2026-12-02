@@ -8,6 +8,7 @@ import {
   projetarPontosCalor,
   RAIO_CALOR_METROS,
 } from '../src/features/mapa/lib/calor';
+import { criarCamadaCalor } from '../src/features/mapa/lib/camada-calor';
 import type { PontoRisco } from '../src/features/mapa/lib/pontos';
 
 test('calor usa apenas coordenadas válidas e deixa os dados da origem intactos', () => {
@@ -234,4 +235,100 @@ test('grade e projeção suportam 2.000 famílias e não alocam canvases enormes
       }),
     /limite/,
   );
+});
+
+test('desanexar e reanexar a camada preserva o worker até o descarte definitivo', () => {
+  const anteriores = {
+    Worker: Object.getOwnPropertyDescriptor(globalThis, 'Worker'),
+    document: Object.getOwnPropertyDescriptor(globalThis, 'document'),
+    requestAnimationFrame: Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame'),
+    cancelAnimationFrame: Object.getOwnPropertyDescriptor(globalThis, 'cancelAnimationFrame'),
+  };
+  const workers: Array<{ encerrado: boolean }> = [];
+  class WorkerFalso {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    onerror: ((event: ErrorEvent) => void) | null = null;
+    encerrado = false;
+
+    constructor() {
+      workers.push(this);
+    }
+
+    postMessage() {}
+
+    terminate() {
+      this.encerrado = true;
+    }
+  }
+  class CamadaFalsa {
+    private mapa: unknown = null;
+
+    addTo(mapa: unknown) {
+      this.mapa = mapa;
+      (this as unknown as { onAdd(mapa: unknown): void }).onAdd(mapa);
+      return this;
+    }
+
+    remove() {
+      if (this.mapa) {
+        const mapa = this.mapa;
+        this.mapa = null;
+        (this as unknown as { onRemove(mapa: unknown): void }).onRemove(mapa);
+      }
+      return this;
+    }
+  }
+  const canvas = () => ({
+    style: {},
+    dataset: {},
+    setAttribute() {},
+    remove() {},
+  });
+  const mapa = {
+    options: { zoomAnimation: false },
+    getPanes: () => ({ overlayPane: { appendChild() {} } }),
+    on() {},
+    off() {},
+  };
+  const leaflet = {
+    Layer: CamadaFalsa,
+    Browser: { any3d: false },
+    DomUtil: { addClass() {} },
+  };
+
+  try {
+    Object.defineProperty(globalThis, 'Worker', {
+      configurable: true,
+      value: WorkerFalso,
+    });
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { createElement: canvas },
+    });
+    Object.defineProperty(globalThis, 'requestAnimationFrame', {
+      configurable: true,
+      value: () => 1,
+    });
+    Object.defineProperty(globalThis, 'cancelAnimationFrame', {
+      configurable: true,
+      value: () => {},
+    });
+
+    const camada = criarCamadaCalor(leaflet as never, [], () => {});
+    camada.addTo(mapa as never);
+    camada.remove();
+    assert.equal(workers[0].encerrado, false);
+
+    camada.addTo(mapa as never);
+    camada.destroy();
+    assert.equal(workers[0].encerrado, true);
+  } finally {
+    for (const [nome, descritor] of Object.entries(anteriores)) {
+      if (descritor) {
+        Object.defineProperty(globalThis, nome, descritor);
+      } else {
+        Reflect.deleteProperty(globalThis, nome);
+      }
+    }
+  }
 });

@@ -12,45 +12,115 @@ export function criarCamadaCalor(
   pontosIniciais: readonly PontoCalor[],
   aoFalhar: () => void,
 ) {
-  // Create Web Worker for heatmap computation
-  const worker = new Worker(
-    new URL('./calor.worker.ts', import.meta.url),
-    { type: 'module' },
-  );
-
+  type CampoWorker = Omit<CampoCalor, 'valores'>;
+  type RequisicaoPendente = {
+    resolve: (campo: CampoWorker, rgba: Uint8ClampedArray) => void;
+    reject: (error: Error) => void;
+    timeout: ReturnType<typeof setTimeout>;
+  };
   let workerReady = false;
-  const pendingRequests = new Map<number, (campo: CampoCalor, rgba: Uint8ClampedArray) => void>();
+  const pendingRequests = new Map<number, RequisicaoPendente>();
+  let promisePronto: Promise<void> | null = null;
+  let resolverPronto: (() => void) | null = null;
+  let rejeitarPronto: ((error: Error) => void) | null = null;
+  let timeoutPronto: ReturnType<typeof setTimeout> | null = null;
   let requestId = 0;
+  let worker: Worker;
+  let destroyed = false;
 
-  worker.onmessage = (event: MessageEvent<{
-    type?: string;
-    id?: number;
-    campo?: CampoCalor;
-    rgba?: Uint8ClampedArray;
-    error?: string;
-  }>) => {
-    if (event.data.type === 'ready') {
-      workerReady = true;
-      return;
+  function rejeitarPendentes(error: Error) {
+    for (const request of pendingRequests.values()) {
+      clearTimeout(request.timeout);
+      request.reject(error);
     }
+    pendingRequests.clear();
+  }
 
-    const { id, campo, rgba, error } = event.data;
-    if (id !== undefined && pendingRequests.has(id)) {
-      const resolve = pendingRequests.get(id)!;
+  function finalizarEsperaPronto(error?: Error) {
+    if (timeoutPronto !== null) clearTimeout(timeoutPronto);
+    timeoutPronto = null;
+    promisePronto = null;
+    const resolver = resolverPronto;
+    const rejeitar = rejeitarPronto;
+    resolverPronto = null;
+    rejeitarPronto = null;
+    if (error) rejeitar?.(error);
+    else resolver?.();
+  }
+
+  function iniciarWorker() {
+    workerReady = false;
+    const instancia = new Worker(
+      new URL('./calor.worker.ts', import.meta.url),
+      { type: 'module' },
+    );
+    worker = instancia;
+    instancia.onmessage = (event: MessageEvent<{
+      type?: string;
+      id?: number;
+      campo?: CampoWorker;
+      rgba?: Uint8ClampedArray;
+      error?: string;
+    }>) => {
+      if (worker !== instancia) return;
+      if (event.data.type === 'ready') {
+        workerReady = true;
+        finalizarEsperaPronto();
+        return;
+      }
+
+      const { id, campo, rgba, error } = event.data;
+      if (id === undefined) return;
+      const request = pendingRequests.get(id);
+      if (!request) return;
+      clearTimeout(request.timeout);
       pendingRequests.delete(id);
       if (error) {
         console.error('[Heatmap Worker] Error:', error);
-        aoFalhar();
+        request.reject(new Error(error));
       } else if (campo && rgba) {
-        resolve(campo, rgba);
+        request.resolve(campo, rgba);
+      } else {
+        request.reject(new Error('Resposta inválida do worker do heatmap.'));
       }
-    }
-  };
+    };
 
-  worker.onerror = (error) => {
-    console.error('[Heatmap Worker] Worker error:', error);
-    aoFalhar();
-  };
+    instancia.onerror = (error) => {
+      if (worker !== instancia) return;
+      console.error('[Heatmap Worker] Worker error:', error);
+      const falha = new Error('Falha ao executar o worker do heatmap.');
+      reiniciarWorker(falha);
+      if (!destroyed) aoFalhar();
+    };
+  }
+
+  function aguardarWorkerPronto(): Promise<void> {
+    if (workerReady) return Promise.resolve();
+    if (promisePronto) return promisePronto;
+    promisePronto = new Promise((resolve, reject) => {
+      resolverPronto = resolve;
+      rejeitarPronto = reject;
+      timeoutPronto = setTimeout(() => {
+        reiniciarWorker(new Error('Worker initialization timeout'));
+      }, 5000);
+    });
+    return promisePronto;
+  }
+
+  function reiniciarWorker(error = new Error('Worker reiniciado.')) {
+    worker.terminate();
+    finalizarEsperaPronto(error);
+    rejeitarPendentes(error);
+    iniciarWorker();
+  }
+
+  function destruirWorker() {
+    worker.terminate();
+    finalizarEsperaPronto(new Error('Worker finalizado.'));
+    rejeitarPendentes(new Error('Worker finalizado.'));
+  }
+
+  iniciarWorker();
 
   // Pre-project points once
   let pontosProjetados = projetarPontosCalor(pontosIniciais);
@@ -120,21 +190,27 @@ export function criarCamadaCalor(
       this.origem = null;
       this.limitesDesenhados = null;
       this.emZoom = false;
-      // Terminate worker
-      worker.terminate();
+      this.desenharPendente = false;
+      return this;
+    }
+
+    destroy() {
+      destroyed = true;
+      if (this.mapa) this.remove();
+      destruirWorker();
       return this;
     }
 
     redraw() {
-      if (this.mapa && this.quadro === null && !this.desenhando) {
+      if (!this.mapa || destroyed) return this;
+      if (this.desenhando) {
+        this.desenharPendente = true;
+        return this;
+      }
+      if (this.quadro === null) {
         this.quadro = requestAnimationFrame(() => {
           this.quadro = null;
-          try {
-            this.desenhar();
-          } catch {
-            this.remove();
-            aoFalhar();
-          }
+          void this.desenhar();
         });
       }
       return this;
@@ -142,43 +218,22 @@ export function criarCamadaCalor(
 
     private async desenhar() {
       if (this.desenhando || !this.mapa) return;
-
-      // If worker not ready, wait a bit
-      if (!workerReady) {
-        await new Promise<void>((resolve) => {
-          const checkReady = setInterval(() => {
-            if (workerReady) {
-              clearInterval(checkReady);
-              resolve();
-            }
-          }, 50);
-          // Timeout after 2 seconds
-          setTimeout(() => {
-            clearInterval(checkReady);
-            resolve();
-          }, 2000);
-        });
-      }
-
-      if (!this.mapa) return;
-
       this.desenhando = true;
-
-      const tamanho = this.mapa.getSize();
-      if (tamanho.x <= 0 || tamanho.y <= 0) {
-        this.desenhando = false;
-        return;
-      }
-
-      const inicio = performance.now();
-      const margemX = Math.min(160, Math.ceil(tamanho.x * 0.25));
-      const margemY = Math.min(160, Math.ceil(tamanho.y * 0.25));
-      const origem = this.mapa.getPixelBounds().min!.subtract([margemX, margemY]);
-      const largura = tamanho.x + margemX * 2,
-        altura = tamanho.y + margemY * 2;
-      const zoom = this.mapa.getZoom();
-
       try {
+        await aguardarWorkerPronto();
+        if (!this.mapa) return;
+
+        const tamanho = this.mapa.getSize();
+        if (tamanho.x <= 0 || tamanho.y <= 0) return;
+
+        const inicio = performance.now();
+        const margemX = Math.min(160, Math.ceil(tamanho.x * 0.25));
+        const margemY = Math.min(160, Math.ceil(tamanho.y * 0.25));
+        const origem = this.mapa.getPixelBounds().min!.subtract([margemX, margemY]);
+        const largura = tamanho.x + margemX * 2,
+          altura = tamanho.y + margemY * 2;
+        const zoom = this.mapa.getZoom();
+
         // Send computation to worker
         const campo = await this.computarCampoNoWorker({
           x: origem.x,
@@ -187,6 +242,7 @@ export function criarCamadaCalor(
           altura,
           zoom,
         });
+        if (!this.mapa || destroyed) return;
 
         // Render on main thread (canvas operations must be on main thread)
         this.amostra.width = campo.colunas;
@@ -197,7 +253,7 @@ export function criarCamadaCalor(
 
         // Use the pre-computed RGBA from worker
         const imagem = contextoAmostra.createImageData(campo.colunas, campo.linhas);
-        imagem.data.set(campo.rgba!); // Worker returns Uint8ClampedArray as plain array
+        imagem.data.set(campo.rgba);
         contextoAmostra.putImageData(imagem, 0, 0);
 
         if (this.canvas.width !== largura) this.canvas.width = largura;
@@ -224,16 +280,18 @@ export function criarCamadaCalor(
         this.limitesDesenhados = L.bounds(origem, origem.add([largura, altura]));
         this.canvas.dataset.raioCalor = String(campo.radius);
         this.canvas.dataset.zoomCalor = String(zoom);
-        this.canvas.dataset.celulasCalor = String(campo.valores.length);
+        this.canvas.dataset.celulasCalor = String(campo.colunas * campo.linhas);
         this.canvas.dataset.quadrosCalor = String(++this.renderizacoes);
         this.canvas.dataset.calculoMs = String(Math.round(performance.now() - inicio));
       } catch (error) {
         console.error('[Heatmap] Error drawing:', error);
-        this.remove();
-        aoFalhar();
+        if (!destroyed) {
+          this.remove();
+          aoFalhar();
+        }
       } finally {
         this.desenhando = false;
-        if (this.desenharPendente) {
+        if (this.desenharPendente && !destroyed) {
           this.desenharPendente = false;
           this.redraw();
         }
@@ -246,26 +304,30 @@ export function criarCamadaCalor(
       largura: number;
       altura: number;
       zoom: number;
-    }): Promise<CampoCalor & { rgba?: Uint8ClampedArray }> {
+    }): Promise<CampoWorker & { rgba: Uint8ClampedArray }> {
       return new Promise((resolve, reject) => {
         const id = ++requestId;
-        pendingRequests.set(id, (campo, rgba) => {
-          resolve({ ...campo, rgba });
+        const timeout = setTimeout(() => {
+          if (!pendingRequests.has(id)) return;
+          reiniciarWorker(new Error('Worker timeout'));
+        }, 15000);
+        pendingRequests.set(id, {
+          resolve: (campo, rgba) => resolve({ ...campo, rgba }),
+          reject,
+          timeout,
         });
 
-        worker.postMessage({
-          id,
-          pontos: pontosProjetados,
-          janela,
-        });
-
-        // Timeout after 5 seconds
-        setTimeout(() => {
-          if (pendingRequests.has(id)) {
-            pendingRequests.delete(id);
-            reject(new Error('Worker timeout'));
-          }
-        }, 5000);
+        try {
+          worker.postMessage({
+            id,
+            pontos: pontosProjetados,
+            janela,
+          });
+        } catch (error) {
+          clearTimeout(timeout);
+          pendingRequests.delete(id);
+          reject(error instanceof Error ? error : new Error('Falha ao enviar dados ao worker.'));
+        }
       });
     }
 

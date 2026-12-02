@@ -21,7 +21,7 @@ interface HeatmapRequest {
 
 interface HeatmapResponse {
   id: number;
-  campo: CampoCalor;
+  campo: Omit<CampoCalor, 'valores'>;
   rgba: Uint8ClampedArray;
   error?: string;
 }
@@ -69,8 +69,7 @@ self.onmessage = (event: MessageEvent<HeatmapRequest>) => {
       }
     }
 
-    const campo: CampoCalor = {
-      valores,
+    const campo: Omit<CampoCalor, 'valores'> = {
       colunas,
       linhas,
       origemX,
@@ -87,7 +86,7 @@ self.onmessage = (event: MessageEvent<HeatmapRequest>) => {
   } catch (error) {
     const response: HeatmapResponse = {
       id,
-      campo: { valores: new Float32Array(0), colunas: 0, linhas: 0, origemX: 0, origemY: 0, passo: 0, radius: 0 },
+      campo: { colunas: 0, linhas: 0, origemX: 0, origemY: 0, passo: 0, radius: 0 },
       rgba: new Uint8ClampedArray(0),
       error: error instanceof Error ? error.message : 'Erro desconhecido no worker',
     };

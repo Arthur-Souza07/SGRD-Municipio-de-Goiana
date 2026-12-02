@@ -42,7 +42,7 @@ export function useCamadaCalor({ mapa, pontos, ativo }: Props) {
   // Cleanup quando o mapa muda
   useEffect(
     () => () => {
-      camadaRef.current?.remove();
+      camadaRef.current?.destroy();
       camadaRef.current = null;
       aplicadosRef.current = null;
     },
