@@ -4,6 +4,14 @@ import type { Sheet, Workbook } from 'xlsx-populate';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import type { CadastroFamilia, DadosFamilia } from '@/features/mapa/lib/familias';
+import {
+  adicionarFotosAoExcel,
+  QUADRO_FACHADA_EXCEL,
+  QUADRO_MAPA_EXCEL,
+  QUADROS_FOTOGRAFICOS_EXCEL,
+} from '@/features/mapa/lib/fotos-excel';
+import { removerColunaResumoExcel } from '@/features/mapa/lib/planilha-excel';
+import { gerarMapaLocalizacaoExcel } from '@/features/mapa/lib/mapa-localizacao-excel';
 import { nomeDaFamilia } from '@/features/mapa/lib/pontos';
 import { TIPOS_OCORRENCIA } from '@/features/mapa/lib/familias';
 import { carregarDetalhe } from '@/features/mapa/lib/familias';
@@ -242,7 +250,8 @@ async function carregarTemplateBuffer(): Promise<ArrayBuffer> {
     return templateCache;
   }
   try {
-    const response = await fetch('/MODELO%20(1).xlsm');
+    const templateUrl = `${import.meta.env.BASE_URL}${encodeURIComponent('MODELO (1).xlsm')}`;
+    const response = await fetch(templateUrl);
     if (!response.ok) throw new Error(`Template não encontrado: ${response.status} ${response.statusText}`);
     const arrayBuffer = await response.arrayBuffer();
     console.log('[xlsx-populate] Template carregado, tamanho:', arrayBuffer.byteLength, 'bytes');
@@ -309,41 +318,39 @@ function preencherPlanilha(sheet: Sheet, familia: CadastroFamilia): void {
   // ============================================================
   // SEÇÃO 1: INFORMAÇÃO DO IMÓVEL (linhas 1-14 do template)
   // ============================================================
-  writeCell(sheet, 'G1', familia.id);
+  writeCell(sheet, 'H1', familia.id);
   writeCell(sheet, 'F4', formatarDataBR(get('informacaoImovel.dataCadastro')) || formatarDataBR(familia.criadoEm) || new Date().toLocaleDateString('pt-BR'));
   writeCell(sheet, 'B5', get('informacaoImovel.comunidade') || get('bairro') || '');
   writeCell(sheet, 'F5', formatarDataBR(get('informacaoImovel.dataUltimaAtualizacao')) || '-');
-  writeCell(sheet, 'A10', get('informacaoImovel.endereco') || get('logradouro') || '');
-  writeCell(sheet, 'F10', get('informacaoImovel.numero') || get('numero') || '');
-  writeCell(sheet, 'A11', get('informacaoImovel.complemento') || get('complemento') || '');
-  writeCell(sheet, 'F11', get('informacaoImovel.longitude') || String(familia.longitude) || '');
-  writeCell(sheet, 'A12', get('informacaoImovel.bairro') || get('bairro') || '');
-  writeCell(sheet, 'C12', get('informacaoImovel.distrito') || '');
-  writeCell(sheet, 'F12', get('informacaoImovel.latitude') || String(familia.latitude) || '');
-  writeCell(sheet, 'A14', get('informacaoImovel.tipoRisco') || (dados ? TIPOS_OCORRENCIA[dados.tipoOcorrencia] : '') || '');
-  writeCell(sheet, 'F14', get('informacaoImovel.grauRisco') || (dados ? getGrauRiscoTemplate(dados.nivelRisco) : ''));
+  writeCell(sheet, 'B10', get('informacaoImovel.endereco') || get('logradouro') || '');
+  writeCell(sheet, 'G10', get('informacaoImovel.numero') || get('numero') || '');
+  writeCell(sheet, 'B11', get('informacaoImovel.complemento') || get('complemento') || '');
+  writeCell(sheet, 'G11', get('informacaoImovel.longitude') || String(familia.longitude) || '');
+  writeCell(sheet, 'B12', get('informacaoImovel.bairro') || get('bairro') || '');
+  writeCell(sheet, 'D12', get('informacaoImovel.distrito') || '');
+  writeCell(sheet, 'G12', get('informacaoImovel.latitude') || String(familia.latitude) || '');
+  writeCell(sheet, 'B14', get('informacaoImovel.tipoRisco') || (dados ? TIPOS_OCORRENCIA[dados.tipoOcorrencia] : '') || '');
+  writeCell(sheet, 'G14', get('informacaoImovel.grauRisco') || (dados ? getGrauRiscoTemplate(dados.nivelRisco) : ''));
 
   // ============================================================
   // SEÇÃO 2: CARACTERIZAÇÃO DO IMÓVEL (linhas 16-21)
   // ============================================================
   const imovel = dados?.caracterizacaoImovel;
   if (imovel) {
-    writeCell(sheet, 'A17', getUsoImovelLabel(imovel.usoImovel) || '');
-    writeCell(sheet, 'C17', getCondicaoOcupacaoLabel(imovel.condicoesOcupacao) || '');
-    writeCell(sheet, 'F17', imovel.imovelVerticalizado === 'sim' ? 'SIM' : 'NÃO');
-    writeCell(sheet, 'A18', imovel.areaTerreno || '');
-    writeCell(sheet, 'C18', imovel.valorAluguel || '');
-    writeCell(sheet, 'F18', imovel.numeroPavimentos || '');
-    writeCell(sheet, 'A19', imovel.areaConstrucao || '');
-    writeCell(sheet, 'C19', imovel.nomeLocador || '');
-    writeCell(sheet, 'F19', imovel.pavimentosOcupa || '');
-    if (imovel.comodos && imovel.comodos.length > 0) {
-      imovel.comodos.forEach((comodo, index) => {
-        const row = 21 + index;
-        writeCell(sheet, `A${row}`, comodo.nome);
-        writeCell(sheet, `B${row}`, comodo.quantidade);
-      });
-    }
+    writeCell(sheet, 'B17', getUsoImovelLabel(imovel.usoImovel) || '');
+    writeCell(sheet, 'D17', getCondicaoOcupacaoLabel(imovel.condicoesOcupacao) || '');
+    writeCell(sheet, 'G17', getSimNao(imovel.imovelVerticalizado));
+    writeCell(sheet, 'B18', imovel.areaTerreno || '');
+    writeCell(sheet, 'D18', imovel.valorAluguel || '');
+    writeCell(sheet, 'G18', imovel.numeroPavimentos || '');
+    writeCell(sheet, 'B19', imovel.areaConstrucao || '');
+    writeCell(sheet, 'D19', imovel.nomeLocador || '');
+    writeCell(sheet, 'G19', imovel.pavimentosOcupa || '');
+    writeCell(
+      sheet,
+      'B21',
+      imovel.comodos?.map((comodo) => `${comodo.nome}: ${comodo.quantidade}`).join(', ') || '',
+    );
   }
 
   // ============================================================
@@ -351,15 +358,15 @@ function preencherPlanilha(sheet: Sheet, familia: CadastroFamilia): void {
   // ============================================================
   const hab = dados?.condicoesHabitabilidade;
   if (hab) {
-    writeCell(sheet, 'A24', getTipoConstrucaoLabel(hab.tipoConstrucao) || '');
-    writeCell(sheet, 'C24', getPadraoAcabamentoLabel(hab.padraoAcabamento) || '');
-    writeCell(sheet, 'F24', getTipoCobertaLabel(hab.tipoCoberta) || '');
-    writeCell(sheet, 'A25', getSaneamentoLabel(hab.saneamentoBasico) || '');
-    writeCell(sheet, 'C25', getAbastecimentoLabel(hab.abastecimentoAgua) || '');
-    writeCell(sheet, 'F25', getAguasPluviaisLabel(hab.aguasPluviais) || '');
-    writeCell(sheet, 'A26', getPavimentacaoLabel(hab.pavimentacao) || '');
-    writeCell(sheet, 'C26', getSimNao(hab.iluminacaoPublica));
-    writeCell(sheet, 'F26', getSimNao(hab.coletaResiduos));
+    writeCell(sheet, 'B24', getTipoConstrucaoLabel(hab.tipoConstrucao) || '');
+    writeCell(sheet, 'D24', getPadraoAcabamentoLabel(hab.padraoAcabamento) || '');
+    writeCell(sheet, 'G24', getTipoCobertaLabel(hab.tipoCoberta) || '');
+    writeCell(sheet, 'B25', getSaneamentoLabel(hab.saneamentoBasico) || '');
+    writeCell(sheet, 'D25', getAbastecimentoLabel(hab.abastecimentoAgua) || '');
+    writeCell(sheet, 'G25', getAguasPluviaisLabel(hab.aguasPluviais) || '');
+    writeCell(sheet, 'B26', getPavimentacaoLabel(hab.pavimentacao) || '');
+    writeCell(sheet, 'D26', getSimNao(hab.iluminacaoPublica));
+    writeCell(sheet, 'G26', getSimNao(hab.coletaResiduos));
   }
 
   // ============================================================
@@ -469,9 +476,9 @@ function preencherPlanilha(sheet: Sheet, familia: CadastroFamilia): void {
     }, true);
   } else {
     // Fallback para campos básicos do dados
-    writeCell(sheet, 'C30', get('nomeRepresentante') || '');
-    writeCell(sheet, 'C32', formatarCpfComMascara(get('cpf') || ''));
-    writeCell(sheet, 'C33', formatarDataBR(get('nascimentoRepresentante') || ''));
+    writeCell(sheet, 'D30', get('nomeRepresentante') || '');
+    writeCell(sheet, 'D32', formatarCpfComMascara(get('cpf') || ''));
+    writeCell(sheet, 'D33', formatarDataBR(get('nascimentoRepresentante') || ''));
   }
 
   // CÔNJUGE
@@ -609,84 +616,100 @@ function preencherPlanilha(sheet: Sheet, familia: CadastroFamilia): void {
   // ============================================================
   const ocorrencias = dados?.historicoOcorrencias || [];
   // Template: row 112 is header "5.1 HISTÓRICO DE OCORRÊNCIAS", first data at row 113
-  const linhasOcorrencias = [113, 116, 119, 122, 125, 128, 131];
+  const linhasOcorrencias = [113, 116, 119, 122, 125, 128];
   ocorrencias.forEach((oc, idx) => {
     if (idx >= linhasOcorrencias.length) return;
     const baseRow = linhasOcorrencias[idx];
-    writeCell(sheet, `A${baseRow}`, getSimNao(oc.jaFoiAtingido));
-    writeCell(sheet, `C${baseRow}`, getTipoOcorrenciaLabel(oc.tipoOcorrencia));
-    writeCell(sheet, `F${baseRow}`, oc.dataAnoOcorrencia || '');
-    writeCell(sheet, `A${baseRow + 1}`, getDanosEdificacaoLabel(oc.houveDanosEdificacao));
-    writeCell(sheet, `C${baseRow + 1}`, getSimNao(oc.houvePerdaBens));
-    writeCell(sheet, `F${baseRow + 1}`, oc.houvePerdaTotalParcialImovel || '');
-    writeCell(sheet, `A${baseRow + 2}`, oc.observacao || '');
+    writeCell(sheet, `B${baseRow}`, getSimNao(oc.jaFoiAtingido));
+    writeCell(sheet, `D${baseRow}`, getTipoOcorrenciaLabel(oc.tipoOcorrencia));
+    writeCell(sheet, `G${baseRow}`, oc.dataAnoOcorrencia || '');
+    writeCell(sheet, `B${baseRow + 1}`, getDanosEdificacaoLabel(oc.houveDanosEdificacao));
+    writeCell(sheet, `D${baseRow + 1}`, getSimNao(oc.houvePerdaBens));
+    writeCell(sheet, `G${baseRow + 1}`, oc.houvePerdaTotalParcialImovel || '');
+    writeCell(sheet, `B${baseRow + 2}`, oc.observacao || '');
   });
 
   const interdictioes = dados?.interdictioes || [];
-  // Template: row 131 is header "5.2 INTERDIÇÃO", first data at row 132, then 135, 138
-  const linhasInterdictioes = [132, 135, 138];
+  // Template: row 131 is header "5.2 INTERDIÇÃO", with entries at rows 132, 134, and 136.
+  const linhasInterdictioes = [132, 134, 136];
   interdictioes.forEach((int, idx) => {
     if (idx >= linhasInterdictioes.length) return;
     const baseRow = linhasInterdictioes[idx];
-    writeCell(sheet, `A${baseRow}`, getSimNao(int.imovelJaFoiInterditado));
-    writeCell(sheet, `C${baseRow}`, int.tipo || '');
-    writeCell(sheet, `F${baseRow}`, formatarDataBR(int.dataInterdicao) || '');
-    writeCell(sheet, `A${baseRow + 1}`, getSimNao(int.houveEvacuacaoDesocupacao));
-    writeCell(sheet, `C${baseRow + 1}`, getSimNao(int.houveRecomendacaoRemocaoDefinitiva));
-    writeCell(sheet, `F${baseRow + 1}`, int.observacao || '');
+    writeCell(sheet, `B${baseRow}`, getSimNao(int.imovelJaFoiInterditado));
+    writeCell(sheet, `D${baseRow}`, int.tipo || '');
+    writeCell(sheet, `G${baseRow}`, formatarDataBR(int.dataInterdicao) || '');
+    writeCell(sheet, `B${baseRow + 1}`, getSimNao(int.houveEvacuacaoDesocupacao));
+    writeCell(sheet, `D${baseRow + 1}`, getSimNao(int.houveRecomendacaoRemocaoDefinitiva));
+    writeCell(sheet, `G${baseRow + 1}`, int.observacao || '');
   });
 
   const desalojamentos = dados?.desalojamentos || [];
-  // Template: row 138 is header "5.3 DESALOJAMENTO", first data at row 139, then 142, 145, 148
-  const linhasDesalojamentos = [139, 142, 145, 148];
+  // Template: row 138 is header "5.3 DESALOJAMENTO", with entries at rows 139, 141, 143, and 145.
+  const linhasDesalojamentos = [139, 141, 143, 145];
   desalojamentos.forEach((des, idx) => {
     if (idx >= linhasDesalojamentos.length) return;
     const baseRow = linhasDesalojamentos[idx];
-    writeCell(sheet, `A${baseRow}`, getSimNao(des.familiaJaFicouDesalojada));
-    writeCell(sheet, `C${baseRow}`, getSimNao(des.familiaJaFicouDesabrigada));
-    writeCell(sheet, `F${baseRow}`, des.periodo || '');
-    writeCell(sheet, `G${baseRow}`, des.localAcolhimento || '');
-    writeCell(sheet, `I${baseRow}`, getSimNao(des.retornouAoImovel));
+    writeCell(sheet, `B${baseRow}`, getSimNao(des.familiaJaFicouDesalojada));
+    writeCell(sheet, `D${baseRow}`, getSimNao(des.familiaJaFicouDesabrigada));
+    writeCell(sheet, `G${baseRow}`, des.periodo || '');
+    writeCell(sheet, `B${baseRow + 1}`, des.localAcolhimento || '');
+    writeCell(sheet, `G${baseRow + 1}`, getSimNao(des.retornouAoImovel));
   });
 
   const beneficios = dados?.beneficiosAuxilios || [];
   if (beneficios.length > 0) {
-    const b = beneficios[0];
-    writeCell(sheet, 'A148', getSimNao(b.jaRecebeuBeneficioAuxilio));
-    writeCell(sheet, 'C148', b.tipoBeneficio || '');
-    writeCell(sheet, 'G148', formatarDataBR(b.data) || '');
-    writeCell(sheet, 'C158', b.observacao || '');
+    writeCell(sheet, 'B148', getSimNao(beneficios[0].jaRecebeuBeneficioAuxilio));
+    beneficios.slice(0, 10).forEach((beneficio, index) => {
+      const row = 148 + index;
+      writeCell(sheet, `D${row}`, beneficio.tipoBeneficio || '');
+      writeCell(sheet, `G${row}`, formatarDataBR(beneficio.data) || '');
+    });
+    writeCell(
+      sheet,
+      'D158',
+      beneficios.map((beneficio) => beneficio.observacao).filter(Boolean).join('; '),
+    );
   }
 
   const encaminhamento = dados?.encaminhamentoHabitacional;
   if (encaminhamento) {
-    writeCell(sheet, 'A159', getSimNao(encaminhamento.jaFoiEncaminhado));
-    writeCell(sheet, 'C159', formatarDataBR(encaminhamento.data) || '');
-    writeCell(sheet, 'F159', encaminhamento.observacao || '');
+    writeCell(sheet, 'B159', getSimNao(encaminhamento.jaFoiEncaminhado));
+    writeCell(sheet, 'D159', formatarDataBR(encaminhamento.data) || '');
+    writeCell(sheet, 'G159', encaminhamento.observacao || '');
   }
 
   const vistorias = dados?.historicoVistorias;
   if (vistorias) {
-    writeCell(sheet, 'A161', getSimNao(vistorias.jaFoiAtendidaAssistenciaSocial));
-    writeCell(sheet, 'C161', formatarDataBR(vistorias.dataUltimaVistoriaAssistencia) || '');
-    writeCell(sheet, 'F161', vistorias.assistenteSocialResponsavel || '');
-    writeCell(sheet, 'A171', getSimNao(vistorias.jaFoiRealizadaVistoriaTecnicaDefesaCivil));
-    writeCell(sheet, 'C171', formatarDataBR(vistorias.dataUltimaVistoriaDefesaCivil) || '');
-    writeCell(sheet, 'F171', vistorias.tecnicoResponsavel || '');
+    writeCell(sheet, 'B161', getSimNao(vistorias.jaFoiAtendidaAssistenciaSocial));
+    writeCell(sheet, 'D161', formatarDataBR(vistorias.dataUltimaVistoriaAssistencia) || '');
+    writeCell(sheet, 'G161', vistorias.assistenteSocialResponsavel || '');
+    writeCell(sheet, 'B171', getSimNao(vistorias.jaFoiRealizadaVistoriaTecnicaDefesaCivil));
+    writeCell(sheet, 'D171', formatarDataBR(vistorias.dataUltimaVistoriaDefesaCivil) || '');
+    writeCell(sheet, 'G171', vistorias.tecnicoResponsavel || '');
   }
 
   const situacao = dados?.situacaoAtual;
   if (situacao) {
-    writeCell(sheet, 'A182', getSimNao(situacao.emAcompanhamentoDefesaCivil));
-    writeCell(sheet, 'A183', situacao.observacao || '');
+    const acompanhamento = getSimNao(situacao.emAcompanhamentoDefesaCivil);
+    writeCell(
+      sheet,
+      'A182',
+      acompanhamento ? `EM ACOMPANHAMENTO PELA DEFESA CIVIL: ${acompanhamento}` : '',
+    );
+    writeCell(sheet, 'B183', situacao.observacao || '');
   }
 
   const docs = dados?.documentosFotograficos;
-  if (docs) {
-    writeCell(sheet, 'A185', getSimNao(docs.possuiDocumentos));
-    writeCell(sheet, 'C185', docs.listaDocumentos?.join(', ') || '');
-    writeCell(sheet, 'A186', getSimNao(docs.possuiRegistroFotografico));
-    writeCell(sheet, 'C186', docs.descricaoFotos || '');
+  const fotos = docs?.fotosAnexadas || [];
+  const fotosFachada = docs?.fotosFachada || [];
+  QUADROS_FOTOGRAFICOS_EXCEL.slice(fotos.length).forEach(({ celula }) => {
+    writeCell(sheet, celula, 'Imagens faltando');
+  });
+  if (!fotosFachada.length) {
+    writeCell(sheet, QUADRO_FACHADA_EXCEL.celula, 'Imagens faltando');
+  }
+  if (!Number.isFinite(familia.latitude) || !Number.isFinite(familia.longitude)) {
+    writeCell(sheet, QUADRO_MAPA_EXCEL.celula, 'Localização indisponível');
   }
 }
 
@@ -733,7 +756,19 @@ async function exportarMultiplasAbas(
     removerAbasIndesejadas(wb);
 
     // Gerar buffer .xlsm
-    const arrayBuffer = await wb.outputAsync('arraybuffer');
+    const arrayBufferBase = await wb.outputAsync('arraybuffer');
+    const fotos = familia.dados?.documentosFotograficos?.fotosAnexadas || [];
+    const fotosFachada = familia.dados?.documentosFotograficos?.fotosFachada || [];
+    const mapaLocalizacao = Number.isFinite(familia.latitude) && Number.isFinite(familia.longitude)
+      ? await gerarMapaLocalizacaoExcel(familia.latitude, familia.longitude)
+      : undefined;
+    const arrayBufferComFotos = await adicionarFotosAoExcel(
+      arrayBufferBase,
+      fotos,
+      fotosFachada,
+      mapaLocalizacao,
+    );
+    const arrayBuffer = await removerColunaResumoExcel(arrayBufferComFotos);
     console.log(`[xlsx-populate] ${nomeAba}: ${arrayBuffer.byteLength} bytes`);
 
     const dataAtual = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
@@ -801,7 +836,8 @@ export function useExportarExcel(opcoes: OpcoesExportacao = {}) {
         }
       } catch (error) {
         console.error('Erro ao exportar:', error);
-        alert('Erro ao gerar arquivo Excel. Verifique o console para detalhes.');
+        const detalhe = error instanceof Error ? error.message : 'Erro desconhecido.';
+        alert(`Erro ao gerar arquivo Excel: ${detalhe}`);
       }
     },
     [prefixoArquivo, umaPastaPorFamilia, endpoint],
@@ -822,7 +858,8 @@ export function useExportarExcel(opcoes: OpcoesExportacao = {}) {
         }
       } catch (error) {
         console.error('Erro ao exportar múltiplas:', error);
-        alert('Erro ao gerar arquivo Excel. Verifique o console para detalhes.');
+        const detalhe = error instanceof Error ? error.message : 'Erro desconhecido.';
+        alert(`Erro ao gerar arquivo Excel: ${detalhe}`);
       }
     },
     [prefixoArquivo, umaPastaPorFamilia, endpoint],

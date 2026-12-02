@@ -3,6 +3,7 @@ import type * as Leaflet from 'leaflet';
 import { adicionarLimiteGoiana, dentroDeGoiana } from '@/features/mapa/lib/territorio';
 import { CENTRO_GOIANA } from '@/features/mapa/lib/pontos';
 import type { LocalizacaoFamilia } from '@/features/mapa/lib/familias';
+import { URL_TILES_OPENSTREETMAP } from '@/features/mapa/lib/tiles';
 
 export default function SeletorLocalizacao({
   localizacao,
@@ -54,7 +55,7 @@ export default function SeletorLocalizacao({
           })
           .addTo(instancia);
         adicionarLimiteGoiana(L, instancia);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        L.tileLayer(URL_TILES_OPENSTREETMAP, {
           maxZoom: 19,
           attribution:
             '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',

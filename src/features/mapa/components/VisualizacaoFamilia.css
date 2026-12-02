@@ -52,12 +52,12 @@
   background: var(--color-card);
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 16px;
   text-align: left;
   transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  box-sizing: border-box;
 }
 
 .card-colapsado:hover {
@@ -66,7 +66,23 @@
   box-shadow: 0 2px 8px rgba(26, 95, 180, 0.1);
 }
 
-.card-colapsado:focus-visible {
+.card-toggle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-toggle:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
@@ -301,6 +317,102 @@
   font-size: 0.875rem;
 }
 
+.campo-fotos-anexadas {
+  flex-direction: column;
+  gap: 8px;
+}
+
+.campo-item.lista-documentos > .campo-label,
+.campo-fotos-anexadas > .campo-label {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.galeria-fotos-cadastro {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.foto-cadastro {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-card);
+}
+
+.foto-cadastro img {
+  display: block;
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  background: var(--color-hover);
+}
+
+.foto-cadastro figcaption {
+  overflow: hidden;
+  padding: 6px 8px;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foto-fachada-cadastro {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-card);
+}
+
+.foto-fachada-cadastro img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--color-hover);
+}
+
+.foto-fachada-cadastro figcaption {
+  overflow: hidden;
+  padding: 6px 8px;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.placeholder-foto-demo {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  background: var(--color-hover);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.placeholder-foto-demo strong {
+  color: var(--color-error);
+  font-size: 1rem;
+}
+
+.placeholder-foto-demo span {
+  font-size: 0.75rem;
+}
+
 .campo-icone {
   display: flex;
   align-items: center;
@@ -475,6 +587,10 @@
   .card-acoes {
     width: 100%;
     justify-content: flex-end;
+  }
+
+  .card-toggle {
+    flex-basis: 100%;
   }
 
   .campo-label {

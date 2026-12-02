@@ -189,6 +189,7 @@ export default function DetalhesFamilia({
       {(!carregando && !erro) && (
         <VisualizacaoFamilia
           familia={dados ?? null}
+          demonstracao={demonstracao}
           aoExportar={handleExportar}
           aoFechar={aoFechar}
         />

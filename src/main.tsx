@@ -10,19 +10,33 @@ import './index.css';
 import App from './App.tsx';
 import { registerSW } from 'virtual:pwa-register';
 
-// Register service worker for PWA/offline support
 if ('serviceWorker' in navigator) {
-  registerSW({
-    onNeedRefresh() {
-      // Optional: show a toast to user that a new version is available
-      if (confirm('Nova versão disponível. Atualizar agora?')) {
-        window.location.reload();
-      }
-    },
-    onOfflineReady() {
-      console.log('[PWA] Aplicação pronta para uso offline');
-    },
-  });
+  if (import.meta.env.DEV) {
+    const escopoAplicacao = new URL(import.meta.env.BASE_URL, location.origin).href;
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((registros) =>
+        Promise.all(
+          registros
+            .filter((registro) => registro.scope === escopoAplicacao)
+            .map((registro) => registro.unregister()),
+        ),
+      )
+      .catch((erro: unknown) => {
+        console.warn('[PWA] Não foi possível remover o service worker de desenvolvimento.', erro);
+      });
+  } else {
+    registerSW({
+      onNeedRefresh() {
+        if (confirm('Nova versão disponível. Atualizar agora?')) {
+          window.location.reload();
+        }
+      },
+      onOfflineReady() {
+        console.log('[PWA] Aplicação pronta para uso offline');
+      },
+    });
+  }
 }
 
 createRoot(document.getElementById('root')!).render(

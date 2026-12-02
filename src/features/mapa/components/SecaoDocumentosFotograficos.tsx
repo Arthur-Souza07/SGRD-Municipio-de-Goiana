@@ -32,9 +32,14 @@ export default function SecaoDocumentosFotograficos({
   const d = dados || {} as DocumentosFotograficos;
   const inputCamera = useRef<HTMLInputElement>(null);
   const inputGaleria = useRef<HTMLInputElement>(null);
+  const inputCameraFachada = useRef<HTMLInputElement>(null);
+  const inputGaleriaFachada = useRef<HTMLInputElement>(null);
   const [erroFotos, setErroFotos] = useState('');
+  const [erroFotosFachada, setErroFotosFachada] = useState('');
   const fotos = d.fotosAnexadas || [];
-  const MAX_FOTOS = 8;
+  const fotosFachada = d.fotosFachada || [];
+  const MAX_FOTOS = 6;
+  const MAX_FOTOS_FACHADA = 1;
   const MAX_FOTO_BYTES = 4 * 1024 * 1024;
 
   function alterar<K extends keyof DocumentosFotograficos>(campo: K, valor: DocumentosFotograficos[K]) {
@@ -54,14 +59,17 @@ export default function SecaoDocumentosFotograficos({
       </span>
     ) : null;
 
-  async function adicionarFotos(arquivos: FileList | null) {
+  async function adicionarFotos(arquivos: FileList | null, fachada = false) {
     if (!arquivos?.length) return;
 
-    setErroFotos('');
+    const fotosAtuais = fachada ? fotosFachada : fotos;
+    const maxFotos = fachada ? MAX_FOTOS_FACHADA : MAX_FOTOS;
+    const setErro = fachada ? setErroFotosFachada : setErroFotos;
+    setErro('');
     const novosArquivos = Array.from(arquivos);
-    const vagas = MAX_FOTOS - fotos.length;
+    const vagas = maxFotos - fotosAtuais.length;
     if (vagas <= 0) {
-      setErroFotos(`Máximo de ${MAX_FOTOS} fotos por cadastro.`);
+      setErro(fachada ? 'Máximo de 1 foto da fachada por cadastro.' : `Máximo de ${MAX_FOTOS} fotos por cadastro.`);
       return;
     }
 
@@ -70,14 +78,14 @@ export default function SecaoDocumentosFotograficos({
       .slice(0, vagas);
 
     if (!selecionados.length) {
-      setErroFotos('Selecione apenas arquivos de imagem.');
+      setErro('Selecione apenas arquivos de imagem.');
       return;
     }
 
     const anexadas: FotoAnexada[] = [];
     for (const arquivo of selecionados) {
       if (arquivo.size > MAX_FOTO_BYTES) {
-        setErroFotos(`A foto "${arquivo.name}" excede o limite de 4 MB.`);
+        setErro(`A foto "${arquivo.name}" excede o limite de 4 MB.`);
         continue;
       }
 
@@ -96,13 +104,16 @@ export default function SecaoDocumentosFotograficos({
       });
     }
 
-    alterar('fotosAnexadas', [...fotos, ...anexadas]);
+    const campo = fachada ? 'fotosFachada' : 'fotosAnexadas';
+    alterar(campo, [...fotosAtuais, ...anexadas]);
   }
 
-  function removerFoto(indice: number) {
+  function removerFoto(indice: number, fachada = false) {
+    const campo = fachada ? 'fotosFachada' : 'fotosAnexadas';
+    const fotosAtuais = fachada ? fotosFachada : fotos;
     alterar(
-      'fotosAnexadas',
-      fotos.filter((_, fotoAtual) => fotoAtual !== indice),
+      campo,
+      fotosAtuais.filter((_, fotoAtual) => fotoAtual !== indice),
     );
   }
 
@@ -260,6 +271,87 @@ export default function SecaoDocumentosFotograficos({
           )}
         </div>
       )}
+
+      <div className="anexos-fotos">
+        <div className="anexos-fotos-cabecalho">
+          <strong>Foto da fachada do imóvel</strong>
+          <span>{fotosFachada.length}/{MAX_FOTOS_FACHADA}</span>
+        </div>
+        <p>
+          Registre a fachada para exibição na ficha da família e no Excel.
+        </p>
+
+        <input
+          ref={inputCameraFachada}
+          className="entrada-foto"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={(e) => {
+            adicionarFotos(e.target.files, true);
+            e.target.value = '';
+          }}
+          disabled={apenasLeitura}
+        />
+        <input
+          ref={inputGaleriaFachada}
+          className="entrada-foto"
+          type="file"
+          accept="image/*"
+          onChange={(e) => {
+            adicionarFotos(e.target.files, true);
+            e.target.value = '';
+          }}
+          disabled={apenasLeitura}
+        />
+
+        <div className="acoes-anexo-foto">
+          <button
+            type="button"
+            onClick={() => inputCameraFachada.current?.click()}
+            disabled={apenasLeitura || fotosFachada.length >= MAX_FOTOS_FACHADA}
+          >
+            <Camera size={18} />
+            Tirar foto da fachada
+          </button>
+          <button
+            type="button"
+            onClick={() => inputGaleriaFachada.current?.click()}
+            disabled={apenasLeitura || fotosFachada.length >= MAX_FOTOS_FACHADA}
+          >
+            <ImagePlus size={18} />
+            Escolher da galeria
+          </button>
+        </div>
+
+        {erroFotosFachada && (
+          <p className="erro-anexo-foto" role="alert">
+            {erroFotosFachada}
+          </p>
+        )}
+
+        {fotosFachada.length > 0 && (
+          <div className="lista-fotos-anexadas">
+            {fotosFachada.map((foto, indice) => (
+              <div className="foto-anexada" key={`${foto.nome}-${indice}`}>
+                <img src={foto.dadosBase64} alt={foto.nome} />
+                <div>
+                  <strong>{foto.nome}</strong>
+                  <span>{Math.max(1, Math.round(foto.tamanho / 1024))} KB</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removerFoto(indice, true)}
+                  disabled={apenasLeitura}
+                  aria-label={`Remover foto da fachada ${foto.nome}`}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <label className="campo">
         Descrição das fotos <span className="opcional">(opcional)</span>

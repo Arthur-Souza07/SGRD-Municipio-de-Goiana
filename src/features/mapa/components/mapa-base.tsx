@@ -8,6 +8,7 @@ import {
 import { nomeDaFamilia } from '@/features/mapa/lib/familias';
 import type { NivelRisco, PontoRisco } from '@/features/mapa/lib/familias';
 import { adicionarLimiteGoiana } from '@/features/mapa/lib/territorio';
+import { URL_TILES_OPENSTREETMAP } from '@/features/mapa/lib/tiles';
 import { useCamadaCalor, type EstadoCalor } from './use-camada-calor';
 import CamadasAmbientaisMapa, {
   type ConfiguracaoAmbiente,
@@ -217,7 +218,7 @@ function MapaBase({
         '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>',
       );
       const mosaico = L.tileLayer(
-        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        URL_TILES_OPENSTREETMAP,
         {
           maxZoom: 19,
           attribution:

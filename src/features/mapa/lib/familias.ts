@@ -202,6 +202,7 @@ export interface DocumentosFotograficos {
   possuiRegistroFotografico: 'sim' | 'nao';
   descricaoFotos?: string;
   fotosAnexadas?: FotoAnexada[];
+  fotosFachada?: FotoAnexada[];
 }
 
 export interface FotoAnexada {

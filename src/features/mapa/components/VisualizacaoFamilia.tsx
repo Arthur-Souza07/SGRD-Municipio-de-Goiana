@@ -1,4 +1,5 @@
 import {
+  Children,
   useState,
   useRef,
   useEffect,
@@ -27,6 +28,7 @@ import './VisualizacaoFamilia.css';
 
 interface VisualizacaoFamiliaProps {
   familia: DadosFamilia | null;
+  demonstracao?: boolean;
   aoExportar?: () => void;
   aoFechar?: () => void;
 }
@@ -82,10 +84,10 @@ function renderCampo(label: string, valor: string | number | undefined | null, i
 }
 
 function renderSecao(titulo: string, icone: React.ReactNode, campos: (React.ReactNode | null)[]) {
-  const validos = campos.filter(Boolean);
+  const validos = Children.toArray(campos.filter(Boolean));
   if (validos.length === 0) return null;
   return (
-    <div className="secao-expandida">
+    <div key={titulo} className="secao-expandida">
       <h4 className="secao-titulo">
         {icone}
         <span>{titulo}</span>
@@ -136,6 +138,7 @@ function ComodoItem({ comodo }: { comodo: { nome: string; quantidade: number } }
 
 export default function VisualizacaoFamilia({
   familia,
+  demonstracao = false,
   aoExportar,
   aoFechar,
 }: VisualizacaoFamiliaProps) {
@@ -153,22 +156,42 @@ export default function VisualizacaoFamilia({
     }
   }, [expandido, familia]);
 
-  if (!familia) {
-    return (
-      <div className="visualizacao-familia vazia">
-        <div className="estado-vazio">
-          <Users size={48} />
-          <p>Nenhuma família selecionada</p>
-        </div>
-      </div>
-    );
-  }
-
-  const riscoCor = RISCO_CORES[familia.nivelRisco] || RISCO_CORES.nao_informado;
-  const riscoLabel = RISCO_LABELS[familia.nivelRisco] || 'Não informado';
-
   // Seções expandidas
-  const secoesExpandidas = useMemo(() => [
+  const secoesExpandidas = useMemo(() => {
+    if (!familia) return [];
+    return [
+    renderSecao(
+      'Fachada do Imóvel',
+      <Camera size={18} />,
+      [
+        familia.documentosFotograficos?.fotosFachada?.length ? (
+          <div className="campo-item campo-fotos-anexadas">
+            <span className="campo-label">Registro da fachada</span>
+            <figure className="foto-fachada-cadastro">
+              <img
+                src={familia.documentosFotograficos.fotosFachada[0].dadosBase64}
+                alt="Fachada do imóvel"
+                loading="lazy"
+              />
+              <figcaption>{familia.documentosFotograficos.fotosFachada[0].nome}</figcaption>
+            </figure>
+          </div>
+        ) : demonstracao ? (
+          <div className="campo-item campo-fotos-anexadas">
+            <span className="campo-label">Registro da fachada</span>
+            <div className="placeholder-foto-demo" role="img" aria-label="Imagem fictícia indisponível: 404 Not Found">
+              <strong>404 Not Found</strong>
+              <span>Imagem fictícia indisponível</span>
+            </div>
+          </div>
+        ) : (
+          <div className="campo-item campo-fotos-anexadas">
+            <span className="campo-label">Registro da fachada</span>
+            <span className="campo-valor">Nenhuma imagem anexada.</span>
+          </div>
+        ),
+      ],
+    ),
     renderSecao(
       'Informação do Imóvel',
       <Home size={18} />,
@@ -393,12 +416,60 @@ export default function VisualizacaoFamilia({
         ),
         renderCampo('Possui registro fotográfico', SimNao(familia.documentosFotograficos.possuiRegistroFotografico)),
         renderCampo('Descrição das fotos', familia.documentosFotograficos.descricaoFotos),
+        familia.documentosFotograficos.fotosAnexadas?.length ? (
+          <div className="campo-item campo-fotos-anexadas">
+            <span className="campo-label">Imagens anexadas</span>
+            <div className="galeria-fotos-cadastro">
+              {familia.documentosFotograficos.fotosAnexadas.map((foto, indice) => (
+                <figure className="foto-cadastro" key={`${foto.nome}-${indice}`}>
+                  <img src={foto.dadosBase64} alt={foto.nome} loading="lazy" />
+                  <figcaption>{foto.nome}</figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+        ) : demonstracao ? (
+          <div className="campo-item campo-fotos-anexadas">
+            <span className="campo-label">Imagem do registro</span>
+            <div className="placeholder-foto-demo" role="img" aria-label="Imagem fictícia indisponível: 404 Not Found">
+              <strong>404 Not Found</strong>
+              <span>Imagem fictícia indisponível</span>
+            </div>
+          </div>
+        ) : familia.documentosFotograficos.possuiRegistroFotografico === 'sim' ? (
+          <div className="campo-item campo-fotos-anexadas">
+            <span className="campo-label">Imagem do registro</span>
+            <span className="campo-valor">Nenhuma imagem anexada.</span>
+          </div>
+        ) : null,
       ]
     ),
-  ].filter(Boolean), [familia]);
+    ].filter(Boolean);
+  }, [familia, demonstracao]);
+
+  if (!familia) {
+    return (
+      <div className="visualizacao-familia vazia">
+        <div className="estado-vazio">
+          <Users size={48} />
+          <p>Nenhuma família selecionada</p>
+        </div>
+      </div>
+    );
+  }
+
+  const riscoCor = RISCO_CORES[familia.nivelRisco] || RISCO_CORES.nao_informado;
+  const riscoLabel = RISCO_LABELS[familia.nivelRisco] || 'Não informado';
 
   const handleToggle = () => {
     setExpandido(!expandido);
+  };
+
+  const handleToggleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleToggle();
+    }
   };
 
   const handleExportar = (e: React.MouseEvent) => {
@@ -414,38 +485,46 @@ export default function VisualizacaoFamilia({
   return (
     <div className="visualizacao-familia" role="region" aria-label={`Cadastro de ${familia.nomeRepresentante}`}>
       {/* Card colapsado - informações vitais */}
-      <button
-        className={`card-colapsado ${expandido ? 'expandido' : ''}`}
-        onClick={handleToggle}
-        aria-expanded={expandido}
-        aria-controls="conteudo-expandido"
-        type="button"
-      >
+      <div className={`card-colapsado ${expandido ? 'expandido' : ''}`}>
         <div className="card-cabecalho">
-          <div className="info-principal">
-            <div className="nome-risco">
-              <h3 className="nome-representante">{familia.nomeRepresentante}</h3>
-              <span
-                className="badge-risco"
-                style={{ backgroundColor: riscoCor }}
-              >
-                {riscoLabel}
-              </span>
+          <div
+            className="card-toggle"
+            role="button"
+            tabIndex={0}
+            onClick={handleToggle}
+            onKeyDown={handleToggleKeyDown}
+            aria-expanded={expandido}
+            aria-controls="conteudo-expandido"
+          >
+            <div className="info-principal">
+              <div className="nome-risco">
+                <h3 className="nome-representante">{familia.nomeRepresentante}</h3>
+                <span
+                  className="badge-risco"
+                  style={{ backgroundColor: riscoCor }}
+                >
+                  {riscoLabel}
+                </span>
+              </div>
+              <div className="info-linha">
+                <span className="info-item">
+                  <IdCard size={14} />
+                  <span>CPF: {formatarCPF(familia.cpf)}</span>
+                </span>
+                <span className="info-item">
+                  <MapPinIcon size={14} />
+                  <span>Cadastro: {familia.logradouro}, {familia.numero} - {familia.bairro}</span>
+                </span>
+                <span className="info-item">
+                  <Phone size={14} />
+                  <span>{formatarTelefone(familia.telefone)}</span>
+                </span>
+              </div>
             </div>
-            <div className="info-linha">
-              <span className="info-item">
-                <IdCard size={14} />
-                <span>CPF: {formatarCPF(familia.cpf)}</span>
-              </span>
-              <span className="info-item">
-                <MapPinIcon size={14} />
-                <span>Cadastro: {familia.logradouro}, {familia.numero} - {familia.bairro}</span>
-              </span>
-              <span className="info-item">
-                <Phone size={14} />
-                <span>{formatarTelefone(familia.telefone)}</span>
-              </span>
-            </div>
+            <ChevronDown
+              className={`chevron-expandir ${expandido ? 'rotacionado' : ''}`}
+              aria-hidden="true"
+            />
           </div>
           <div className="card-acoes">
             {aoExportar && (
@@ -453,6 +532,7 @@ export default function VisualizacaoFamilia({
                 className="botao-acao primario"
                 onClick={handleExportar}
                 aria-label="Exportar para Excel"
+                type="button"
               >
                 <ArrowRight size={16} />
                 <span>Exportar</span>
@@ -463,17 +543,14 @@ export default function VisualizacaoFamilia({
                 className="botao-acao fechar"
                 onClick={handleFechar}
                 aria-label="Fechar visualização"
+                type="button"
               >
                 <ChevronRight size={16} />
               </button>
             )}
           </div>
         </div>
-        <ChevronDown
-          className={`chevron-expandir ${expandido ? 'rotacionado' : ''}`}
-          aria-hidden="true"
-        />
-      </button>
+      </div>
 
       {/* Conteúdo expandido - todas as 15 seções */}
       <div
